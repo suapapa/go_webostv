@@ -1,6 +1,9 @@
 package webostv
 
 const (
+	// Deprecated: Newer LG webOS firmware blacklists the legacy test-signing-cert
+	// signature and rejects pairing with "403 Pairing rejected: blacklisted certificate detected".
+	// RegistrationPayload no longer includes this signature block.
 	Signature = "eyJhbGdvcml0aG0iOiJSU0EtU0hBMjU2Iiwia2V5SWQiOiJ0ZXN0LXNpZ25pbm" +
 		"ctY2VydCIsInNpZ25hdHVyZVZlcnNpb24iOjF9.hrVRgjCwXVvE2OOSpDZ58hR" +
 		"+59aFNwYDyjQgKk3auukd7pcegmE2CzPCa0bJ0ZsRAcKkCTJrWo5iDzNhMBWRy" +
@@ -31,32 +34,9 @@ var RegistrationPayload = map[string]interface{}{
 			"READ_TV_CURRENT_TIME", "ADD_LAUNCHER_CHANNEL", "SET_CHANNEL_SKIP", "RELEASE_CHANNEL_SKIP",
 			"CONTROL_CHANNEL_BLOCK", "DELETE_SELECT_CHANNEL", "CONTROL_CHANNEL_GROUP", "SCAN_TV_CHANNELS",
 			"CONTROL_TV_POWER", "CONTROL_WOL",
-		},
-		"signatures": []map[string]interface{}{
-			{
-				"signature":        Signature,
-				"signatureVersion": 1,
-			},
-		},
-		"signed": map[string]interface{}{
-			"appId":   "com.lge.test",
-			"created": "20140509",
-			"localizedAppNames": map[string]string{
-				"":      "LG Remote App",
-				"ko-KR": "리모컨 앱",
-				"zxx-XX": "ЛГ Rэмotэ AПП",
-			},
-			"localizedVendorNames": map[string]string{
-				"": "LG Electronics",
-			},
-			"permissions": []string{
-				"TEST_SECURE", "CONTROL_INPUT_TEXT", "CONTROL_MOUSE_AND_KEYBOARD", "READ_INSTALLED_APPS",
-				"READ_LGE_SDX", "READ_NOTIFICATIONS", "SEARCH", "WRITE_SETTINGS", "WRITE_SETTINGS",
-				"WRITE_NOTIFICATION_ALERT", "CONTROL_POWER", "READ_CURRENT_CHANNEL", "READ_RUNNING_APPS",
-				"READ_UPDATE_INFO", "UPDATE_FROM_REMOTE_APP", "READ_LGE_TV_INPUT_EVENTS", "READ_TV_CURRENT_TIME",
-			},
-			"serial":   "2f930e2d2cfe083771f68e4fe7bb07",
-			"vendorId": "com.lge",
+			"TEST_SECURE", "READ_INSTALLED_APPS", "READ_LGE_SDX", "READ_NOTIFICATIONS", "SEARCH",
+			"WRITE_SETTINGS", "WRITE_NOTIFICATION_ALERT", "READ_UPDATE_INFO", "UPDATE_FROM_REMOTE_APP",
+			"READ_LGE_TV_INPUT_EVENTS",
 		},
 	},
 	"pairingType": "PROMPT",

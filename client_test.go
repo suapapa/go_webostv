@@ -121,6 +121,9 @@ func TestClient_RegisterRejectsNilStore(t *testing.T) {
 }
 
 func TestClient_RegisterRemovesWaiter(t *testing.T) {
+	done := make(chan struct{})
+	defer close(done)
+
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		upgrader := websocket.Upgrader{}
 		conn, err := upgrader.Upgrade(w, r, nil)
@@ -142,6 +145,7 @@ func TestClient_RegisterRemovesWaiter(t *testing.T) {
 			ID:      request.ID,
 			Payload: json.RawMessage(`{"client-key":"test-key"}`),
 		})
+		<-done
 	}))
 	defer s.Close()
 
@@ -154,8 +158,8 @@ func TestClient_RegisterRemovesWaiter(t *testing.T) {
 
 	store := map[string]string{}
 	statusChan, errChan := client.Register(context.Background(), store)
-	if status := <-statusChan; status != Registered {
-		t.Fatalf("expected Registered, got %v", status)
+	if status, ok := <-statusChan; !ok || status != Registered {
+		t.Fatalf("expected Registered, got %v (ok=%v, err=%v)", status, ok, <-errChan)
 	}
 	if err := <-errChan; err != nil {
 		t.Fatalf("registration failed: %v", err)
@@ -400,6 +404,100 @@ func TestClient_RegisterErrorWithEmptyPayload(t *testing.T) {
 	err := <-errChan
 	if err == nil || !strings.Contains(err.Error(), "403 User rejected pairing") {
 		t.Fatalf("expected registration error containing server message, got %v", err)
+	}
+}
+
+func TestClient_RegisterOmitsBlacklistedSignature(t *testing.T) {
+	payloadCh := make(chan json.RawMessage, 1)
+	done := make(chan struct{})
+	defer close(done)
+
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		upgrader := websocket.Upgrader{}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = conn.Close() }()
+
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		var request Message
+		if err := json.Unmarshal(data, &request); err != nil {
+			return
+		}
+		payloadCh <- request.Payload
+		_ = conn.WriteJSON(Message{
+			Type:    "registered",
+			ID:      request.ID,
+			Payload: json.RawMessage(`{"client-key":"new-key"}`),
+		})
+		<-done
+	}))
+	defer s.Close()
+
+	host := strings.TrimPrefix(s.URL, "http://")
+	client := NewClient(host)
+	if err := client.Connect(); err != nil {
+		t.Fatalf("failed to connect: %v", err)
+	}
+	defer closeClient(t, client)
+
+	store := map[string]string{}
+	statusChan, errChan := client.Register(context.Background(), store)
+	if status, ok := <-statusChan; !ok || status != Registered {
+		t.Fatalf("expected Registered, got %v (ok=%v, err=%v)", status, ok, <-errChan)
+	}
+	if err := <-errChan; err != nil {
+		t.Fatalf("registration failed: %v", err)
+	}
+
+	rawPayload := <-payloadCh
+	var payload map[string]any
+	if err := json.Unmarshal(rawPayload, &payload); err != nil {
+		t.Fatalf("failed to unmarshal captured payload: %v", err)
+	}
+
+	manifest, ok := payload["manifest"].(map[string]any)
+	if !ok {
+		t.Fatalf("manifest missing or invalid type: %T", payload["manifest"])
+	}
+	if _, exists := manifest["signatures"]; exists {
+		t.Fatal("manifest must not include blacklisted signatures")
+	}
+	if _, exists := manifest["signed"]; exists {
+		t.Fatal("manifest must not include blacklisted signed block")
+	}
+
+	rawPerms, ok := manifest["permissions"].([]any)
+	if !ok {
+		t.Fatalf("manifest permissions missing or invalid type: %T", manifest["permissions"])
+	}
+	seen := make(map[string]bool, len(rawPerms))
+	for _, p := range rawPerms {
+		perm, ok := p.(string)
+		if !ok {
+			t.Fatalf("permission entry is not string: %T", p)
+		}
+		if seen[perm] {
+			t.Fatalf("duplicate permission %q in manifest", perm)
+		}
+		seen[perm] = true
+	}
+
+	required := []string{
+		"CONTROL_AUDIO",
+		"CONTROL_POWER",
+		"WRITE_SETTINGS",
+		"READ_INSTALLED_APPS",
+		"WRITE_NOTIFICATION_TOAST",
+	}
+	for _, perm := range required {
+		if !seen[perm] {
+			t.Fatalf("missing required permission %q in manifest", perm)
+		}
 	}
 }
 
